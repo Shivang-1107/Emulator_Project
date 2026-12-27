@@ -1,20 +1,25 @@
 #include "cartridge.h"
-#include <iostream>
+#include <stdexcept>
 #include <fstream>
 
-std::vector<uint8_t> loadROM(const std::string& filepath) {
-    std::ifstream file(filepath, std::ios::binary);
-
-    if (!file) {
-        std::cerr << "Error: could not open file " << filepath << std::endl;
-        return {};
-    }
-
-    std::vector<uint8_t> buffer(
-        (std::istreambuf_iterator<char>(file)),
-        std::istreambuf_iterator<char>()
-    );
-
+std::vector<uint8_t> loadROM(const std::filesystem::path& filepath) {
+    std::ifstream file(filepath, std::ios::binary | std::ios::ate);
+    if (!file) throw std::runtime_error("Could not open this ROM.");
+    const std::streamoff length = file.tellg();
+    const int prefix = length % 16384 == 512 ? 512 : 0;
+    const auto size = length - prefix;
+    if (size < 32768 || size > 8388608)
+        throw std::runtime_error("Expected a Game Boy ROM between 32 KB and 8 MB.");
+    std::vector<uint8_t> buffer(static_cast<size_t>(size));
+    file.seekg(prefix);
+    if (!file.read(reinterpret_cast<char*>(buffer.data()), size))
+        throw std::runtime_error("Could not read the entire ROM.");
+    if (buffer[0x148] > 8 || size != getROMSizeKB(buffer[0x148]) * 1024)
+        throw std::runtime_error("ROM size does not match the cartridge header.");
+    if (calculateChecksum(buffer) != buffer[0x14D])
+        throw std::runtime_error("Invalid cartridge header checksum.");
+    if (buffer[0x143] == 0xC0)
+        throw std::runtime_error("This game requires Game Boy Color hardware.");
     return buffer;
 }
 
@@ -22,7 +27,7 @@ CartridgeHeader parseHeader(const std::vector<uint8_t>& romData) {
     CartridgeHeader header;
 
     header.title = "";
-    for (int i = 0x0134; i <= 0x0143; i++) {
+    for (int i = 0x0134; i < (romData[0x143] & 0x80 ? 0x143 : 0x144); i++) {
         char c = static_cast<char>(romData[i]);
         if (c == '\0') break;
         header.title += c;

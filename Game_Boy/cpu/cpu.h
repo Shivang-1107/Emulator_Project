@@ -1,9 +1,9 @@
 #ifndef CPU_H
 #define CPU_H
 
-#include <array>
+#include "../memory/memory.h"
 #include <cstdint>
-#include <vector>
+
 
 struct Registers {
     uint8_t a, f;
@@ -37,8 +37,12 @@ struct Registers {
 };
 
 class CPU {
+    friend class StateCodec;
     private:
-        std::array<uint8_t, 65536> memory{};
+        Memory& memory;
+        mutable int busCycles = 0;
+        bool stepping = false;
+        void machineCycle() const;
         bool ime = false;
         int imeDelay = 0;
         bool halted = false;
@@ -55,11 +59,12 @@ class CPU {
         void alu(int operation, uint8_t value);
         uint8_t rotate(int operation, uint8_t value);
         int execute(uint8_t opcode);
+        int executeStep();
         int executeCB();
         uint16_t addOffset(uint16_t value, uint8_t operand);
     public:
         Registers reg;
-        CPU(const std::vector<uint8_t>& rom);
+        explicit CPU(Memory& bus);
         void reset();
         uint8_t read(uint16_t address) const;
         void write(uint16_t address, uint8_t value);

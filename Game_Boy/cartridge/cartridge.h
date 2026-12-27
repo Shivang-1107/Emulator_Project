@@ -4,6 +4,7 @@
 #include <string>
 #include <cstdint>
 #include <vector>
+#include <filesystem>
 
 struct CartridgeHeader {
     std::string title;
@@ -13,7 +14,7 @@ struct CartridgeHeader {
     uint8_t headerChecksum;
 };
 
-std::vector <uint8_t> loadROM(const std::string& filepath);
+std::vector<uint8_t> loadROM(const std::filesystem::path& filepath);
 CartridgeHeader parseHeader(const std::vector<uint8_t>& romData);
 uint8_t calculateChecksum(const std::vector<uint8_t>& romData);
 int getROMSizeKB(uint8_t romSizeCode);

@@ -1,0 +1,55 @@
+GAME BOY EMULATOR   /   Windows x64   /   1.0.0
+
+Extract the ZIP, then open GameBoyEmulator.exe. No installer is needed.
+Bring your own Game Boy ROMs. Games and external firmware are not included.
+
+LIBRARY
+Open game (F1) selects a .gb or original Game Boy-compatible .gbc file.
+You can also place ROMs in a folder named roms beside the application.
+Recently played games appear first. Other games are listed alphabetically.
+Press F5 to refresh, or select a game with the arrow keys and Enter.
+Settings > Game startup (F8) controls how the next game starts.
+Leave Built-in selected for normal play. No extra file is required.
+Choose a startup file only if you have a 256-byte original Game Boy boot ROM.
+This selection resets to Built-in when you close the application.
+
+PLAY
+Arrows or WASD move. Z and X are A and B. Shift selects and Enter starts.
+Space pauses or resumes. Period advances one frame while paused.
+F4 opens settings, including controls, palettes, audio and fast-forward.
+F5 speeds up play. Choose Hold or Toggle and 2x, 3x or 4x in settings.
+F10 mutes, + and - adjust volume, and F11 switches full screen.
+Esc or the window close button returns to the library after confirmation.
+Closing from the library exits the application.
+
+SCREENSHOTS
+Click Screenshot or press F12 to save the game screen, even while paused.
+In two-player mode each screen is saved separately under its own game.
+Click Gallery or press Ctrl+G in the library or during play. Pick a game,
+then select a thumbnail. Use the arrow keys, Enter and Esc to navigate.
+Ctrl+G returns directly to the previous screen. Play stops while browsing.
+Open folder shows the bitmap files in %LOCALAPPDATA%\GameBoyEmulator\screenshots.
+Settings is available in the top right or by pressing F4 during play.
+
+PROGRESS
+Use the game's own save command for battery-backed cartridges.
+F6 saves a snapshot. F7 loads one. Each ROM has ten slots.
+Loading an older state can affect a later in-game save.
+Settings and saves live in %LOCALAPPDATA%\GameBoyEmulator.
+Back up this folder before moving to another computer.
+To import old local saves, first launch the new executable from your old
+Debug or Release folder. Missing files are copied and originals are retained.
+
+TWO PLAYERS
+F2 opens or closes Player 2. F3 connects or disconnects the cable.
+Player 1 uses WASD, Z, X, F and R. Player 2 uses IJKL, N, M, Shift and Enter.
+The same ROM shares slots and one battery save. The last cartridge write
+wins. Use different slots to preserve separate progress. Finish any trade
+before loading a state or disconnecting the cable.
+
+PRINTER
+F9 opens the virtual printer menu, including preview and bitmap export.
+The printer and Player 2 cannot be connected at the same time.
+
+Game Boy Color-only games and some special cartridges are unsupported.
+Fast-forward speed and audio quality depend on the game and computer.

@@ -1,8 +1,7 @@
 #include "cpu.h"
-#include <algorithm>
 
-CPU::CPU(const std::vector<uint8_t>& rom) {
-    std::copy_n(rom.begin(), std::min(rom.size(), std::size_t(0x8000)), memory.begin());
+
+CPU::CPU(Memory& bus) : memory(bus) {
     reset();
 }
 
@@ -16,10 +15,39 @@ void CPU::reset() {
     ime = false;
     imeDelay = 0;
     halted = stopped = haltBug = locked = false;
+    if (memory.booting()) reg = {};
 }
 
-uint8_t CPU::read(uint16_t address) const { return memory[address]; }
-void CPU::write(uint16_t address, uint8_t value) { memory[address] = value; }
+void CPU::machineCycle() const {
+    if (!stepping) return;
+    memory.tick(4);
+    busCycles += 4;
+}
+uint8_t CPU::read(uint16_t address) const {
+    machineCycle();
+    if (stepping) memory.oamAccess(address, true);
+    return memory.read(address);
+}
+void CPU::write(uint16_t address, uint8_t value) {
+    if (stepping && address >= 0xFF47 && address <= 0xFF49) {
+        memory.tick(3);
+        memory.write(address, memory.read(address) | value);
+        memory.tick(1);
+        memory.write(address, value);
+        busCycles += 4;
+        return;
+    }
+    if (stepping && address == 0xFF07) {
+        memory.tick(3);
+        memory.write(address, value);
+        memory.tick(1);
+        busCycles += 4;
+        return;
+    }
+    machineCycle();
+    if (stepping) memory.oamAccess(address, false);
+    memory.write(address, value);
+}
 bool CPU::interruptsEnabled() const { return ime; }
 bool CPU::isHalted() const { return halted; }
 bool CPU::isStopped() const { return stopped; }
@@ -99,12 +127,16 @@ bool CPU::condition(int index) const {
 }
 
 void CPU::push(uint16_t value) {
+    machineCycle();
+    memory.oamAccess(reg.sp, false);
     write(--reg.sp, value >> 8);
     write(--reg.sp, value & 0xFF);
 }
 
 uint16_t CPU::pop() {
-    uint8_t low = read(reg.sp++);
+    machineCycle();
+    memory.oamAccess(reg.sp, true, true);
+    uint8_t low = memory.read(reg.sp++);
     uint8_t high = read(reg.sp++);
     return (high << 8) | low;
 }
@@ -203,11 +235,42 @@ int CPU::jr(bool take) {
 }
 
 int CPU::step() {
+    busCycles = 0;
+    stepping = true;
+    int cycles = executeStep();
+    stepping = false;
+    if (cycles > busCycles && !stopped) memory.tick(cycles - busCycles);
+    return cycles;
+}
+
+int CPU::executeStep() {
     if (locked) return -1;
-    if (stopped) return 0;
+    if (stopped) {
+        if (!memory.input().consumeWake()) return 0;
+        stopped = false;
+    }
     if (halted) {
-        if ((read(0xFFFF) & read(0xFF0F) & 0x1F) == 0) return 4;
+        if (memory.interrupts().pending() == 0) return 4;
         halted = false;
+    }
+    uint8_t pending = memory.interrupts().pending();
+    if (ime && pending) {
+        ime = false;
+        imeDelay = 0;
+        haltBug = false;
+        machineCycle();
+        machineCycle();
+        write(--reg.sp, reg.pc >> 8);
+        pending = memory.interrupts().pending();
+        write(--reg.sp, reg.pc & 255);
+        if (!pending) reg.pc = 0;
+        else {
+            int index = 0;
+            while (!(pending & (1 << index))) index++;
+            memory.interrupts().acknowledge(static_cast<Interrupt>(index));
+            reg.pc = static_cast<uint16_t>(0x40 + index * 8);
+        }
+        return 20;
     }
     int cycles = execute(fetch());
     if (imeDelay > 0 && --imeDelay == 0) ime = true;
@@ -221,7 +284,7 @@ int CPU::execute(uint8_t opcode) {
     int pair = (opcode >> 4) & 3;
     if (opcode >= 0x40 && opcode <= 0x7F) {
         if (opcode == 0x76) {
-            if (!ime && (read(0xFFFF) & read(0xFF0F) & 0x1F)) haltBug = true;
+            if (!ime && memory.interrupts().pending()) haltBug = true;
             else halted = true;
             return 4;
         }
@@ -248,8 +311,13 @@ int CPU::execute(uint8_t opcode) {
             return target == 6 ? 12 : 8;
         }
         if ((opcode & 15) == 1) { writePair(pair, fetch16()); return 12; }
-        if ((opcode & 15) == 3) { writePair(pair, readPair(pair) + 1); return 8; }
-        if ((opcode & 15) == 11) { writePair(pair, readPair(pair) - 1); return 8; }
+        if ((opcode & 7) == 3) {
+            auto address = readPair(pair);
+            machineCycle();
+            memory.oamAccess(address, false);
+            writePair(pair, address + ((opcode & 8) ? -1 : 1));
+            return 8;
+        }
         if ((opcode & 15) == 9) {
             uint16_t hl = reg.getHL();
             uint16_t value = readPair(pair);
@@ -261,7 +329,11 @@ int CPU::execute(uint8_t opcode) {
         }
         if ((opcode & 15) == 2 || (opcode & 15) == 10) {
             uint16_t address = pair < 2 ? readPair(pair) : reg.getHL();
-            if (opcode & 8) reg.a = read(address);
+            if ((opcode & 8) && pair >= 2) {
+                machineCycle();
+                memory.oamAccess(address, true, true);
+                reg.a = memory.read(address);
+            } else if (opcode & 8) reg.a = read(address);
             else write(address, reg.a);
             if (pair == 2) reg.setHL(address + 1);
             if (pair == 3) reg.setHL(address - 1);
@@ -284,6 +356,7 @@ int CPU::execute(uint8_t opcode) {
         if (opcode < 0xE0) {
             if ((opcode & 7) == 0) {
                 if (!condition(target & 3)) return 8;
+                machineCycle();
                 reg.pc = pop();
                 return 20;
             }
@@ -310,7 +383,7 @@ int CPU::execute(uint8_t opcode) {
             write(static_cast<uint16_t>(address + 1), reg.sp >> 8);
             return 20;
         }
-        case 0x10: fetch(); stopped = true; return 4;
+        case 0x10: reg.pc++; memory.write(0xFF04, 0); memory.input().consumeWake(); stopped = true; return 4;
         case 0x18: return jr(true);
         case 0x20: case 0x28: case 0x30: case 0x38:
             return jr(condition((opcode >> 3) & 3));
@@ -363,4 +436,3 @@ int CPU::execute(uint8_t opcode) {
         default: locked = true; return -1;
     }
 }
-

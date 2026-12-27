@@ -30,3 +30,29 @@
 *.exe
 *.out
 *.app
+
+# Local builds and packages
+build/
+cmake-build-*/
+.vs/
+CMakeUserPresets.json
+GameBoyEmulator-*.zip
+
+# Personal games, firmware and emulator data
+roms/
+*.gb
+*.gbc
+*.sgb
+*.rom
+*.bin
+*.gbstate
+*.sav
+*.rtc
+states/
+screenshots/
+settings.cfg
+library.txt
+
+# Local validation output
+/Game_Boy/external-helper-functions/ui-checks/captures/
+/Game_Boy/external-helper-functions/performance/runs/

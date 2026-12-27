@@ -1,7 +1,65 @@
-cmake_minimum_required(VERSION 3.10)
-project(GameBoyEmulator)
-
+cmake_minimum_required(VERSION 3.18)
+project(GameBoyEmulator VERSION 1.0.0 LANGUAGES CXX)
 set(CMAKE_CXX_STANDARD 17)
-set(CMAKE_CXX_STANDARD_REQUIRED True)
+set(CMAKE_CXX_STANDARD_REQUIRED ON)
+set(CMAKE_CXX_EXTENSIONS OFF)
 
-add_executable(GameBoyEmulator main.cpp cartridge/cartridge.cpp cpu/cpu.cpp)
+if(MSVC)
+    set(CMAKE_MSVC_RUNTIME_LIBRARY "MultiThreaded$<$<CONFIG:Debug>:Debug>")
+    string(REPLACE "/RTC1" "" CMAKE_CXX_FLAGS_DEBUG "${CMAKE_CXX_FLAGS_DEBUG}")
+    add_link_options(/INCREMENTAL:NO)
+    add_compile_options(/utf-8)
+    string(REPLACE "/Zi" "/Z7" CMAKE_CXX_FLAGS_DEBUG "${CMAKE_CXX_FLAGS_DEBUG}")
+    add_compile_options("$<$<CONFIG:Release>:/MP4>")
+    set_source_files_properties(frontend/frontend.cpp frontend/portable.cpp main.cpp
+        PROPERTIES COMPILE_OPTIONS "$<$<CONFIG:Debug>:/RTC1>")
+endif()
+
+add_library(GameBoyCore STATIC frontend/speed.cpp emulator/emulator.cpp cartridge/cartridge.cpp cartridge/banking.cpp
+    cpu/cpu.cpp memory/memory.cpp interrupts/interrupts.cpp timer/timer.cpp ppu/ppu.cpp
+    io/joypad.cpp io/serial.cpp io/printer.cpp io/dma.cpp apu/apu.cpp savestate/savestate.cpp
+    savestate/files.cpp boot/boot.cpp)
+if(MSVC)
+    target_compile_options(GameBoyCore PRIVATE "$<$<CONFIG:Debug>:/O2;/Ob2;/Zo>")
+endif()
+
+if(NOT CMAKE_CURRENT_SOURCE_DIR STREQUAL CMAKE_SOURCE_DIR)
+    return()
+endif()
+
+if(WIN32)
+    enable_language(RC)
+    add_executable(GameBoyEmulator WIN32 main.cpp frontend/frontend.cpp frontend/application.rc)
+    target_include_directories(GameBoyEmulator PRIVATE frontend)
+    target_link_libraries(GameBoyEmulator PRIVATE GameBoyCore user32 gdi32 winmm comdlg32 xinput9_1_0 shell32)
+    install(TARGETS GameBoyEmulator RUNTIME DESTINATION .)
+    install(FILES docs/QuickStart.txt DESTINATION .)
+    if(EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/../LICENSE")
+        install(FILES "${CMAKE_CURRENT_SOURCE_DIR}/../LICENSE" DESTINATION .)
+    endif()
+    set(CPACK_GENERATOR ZIP)
+    set(CPACK_INCLUDE_TOPLEVEL_DIRECTORY ON)
+    set(CPACK_PACKAGE_FILE_NAME "GameBoyEmulator-${PROJECT_VERSION}-${CMAKE_VS_PLATFORM_NAME}")
+    include(CPack)
+endif()
+
+find_package(SDL2 2.0.12 CONFIG QUIET PATHS "${CMAKE_BINARY_DIR}/SDL2-2.32.10/cmake")
+if(TARGET SDL2::SDL2)
+    add_executable(GameBoyPortable frontend/portable.cpp)
+    target_link_libraries(GameBoyPortable PRIVATE GameBoyCore SDL2::SDL2)
+    if(WIN32)
+        add_custom_command(TARGET GameBoyPortable POST_BUILD COMMAND ${CMAKE_COMMAND} -E copy_if_different
+            "$<TARGET_FILE:SDL2::SDL2>" "$<TARGET_FILE_DIR:GameBoyPortable>")
+    endif()
+elseif(NOT WIN32)
+    message(STATUS "Install SDL2 development files to build GameBoyPortable")
+endif()
+
+
+if(MSVC)
+    foreach(app GameBoyEmulator GameBoyPortable)
+        if(TARGET ${app})
+            set_property(TARGET ${app} PROPERTY VS_GLOBAL_TrackFileAccess false)
+        endif()
+    endforeach()
+endif()

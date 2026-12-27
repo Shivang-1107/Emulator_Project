@@ -1,3 +1,3 @@
 {
-    "cmake.sourceDirectory": "D:/Shivang/Emulator_Project/Game_Boy"
+    "cmake.sourceDirectory": "${workspaceFolder}/Game_Boy"
 }

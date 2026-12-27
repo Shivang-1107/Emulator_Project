@@ -1,0 +1,15 @@
+#pragma once
+#include <string>
+#include <vector>
+std::vector<std::string> runChecks();
+bool checkGameROMs();
+bool hardwareChecks();
+bool printerChecks();
+bool advancedChecks();
+bool migrationChecks();
+bool tempoChecks();
+bool displayBusChecks();
+#include <filesystem>
+std::filesystem::path testDirectory();
+bool checkSaveState();
+bool checkBoot();
